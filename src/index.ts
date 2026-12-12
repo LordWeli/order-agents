@@ -1,5 +1,14 @@
 import { pool, query } from "./db.js";
+import { checkStock } from "./tools/check-stock.js";
 
-const rows = await query<{ id: number, status: string }>("SELECT id, status FROM orders")
-console.log(rows)
+console.log(await checkStock.execute({ sku: 'CAN-001' }));
+
+const invalidSku = 'x';
+
+try {
+  await checkStock.execute({ sku: invalidSku });
+} catch {
+  console.log(`ERROR: Entrada inválida. Formato: '${invalidSku}' não aceito`);
+}
+
 await pool.end();
