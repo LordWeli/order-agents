@@ -1,42 +1,34 @@
-import { pool, query } from "./db.js";
-import { checkStock } from "./tools/check-stock.js";
-import { listOverdueOrders } from "./tools/list-overdue-orders.js";
-import { getOrder } from "./tools/get_order.js";
+import { runAgent } from "./agents/loop-agent.js";
+import { loadConfig } from "./config.js";
+import { pool } from "./db.js";
+import { createLlm } from "./llm/openai-adapter.js";
 import { tools } from "./tools/index.js";
 
-console.log('--- Testando checkStock ---');
-console.log(await checkStock.execute({ sku: 'CAN-001' }));
+async function main() {
+  const config = loadConfig();
+  const question = process.argv.slice(2).join(" ").trim();
+  const llm = createLlm(config);
 
-const invalidSku = 'x';
-
-try {
-  await checkStock.execute({ sku: invalidSku });
-} catch {
-  console.log(`ERROR: Entrada inválida. Formato: '${invalidSku}' não aceito`);
-}
-
-console.log('--- Testando listOverdueOrders ---');
-console.log(await listOverdueOrders.execute({ limit: 5 }));
-
-console.log('--- Testando getOrder ---');
-console.log(await getOrder.execute({ order_id: 2 }));
-console.log(await getOrder.execute({ order_id: 9999 }));
-
-//--------------------------------------------------------------------------------
-
-function run(name: string, args: unknown) {
-  const tool = tools.find((t) => {
-    return t.name === name;
+  const result = await runAgent(question, {
+    llm,
+    tools,
+    maxSteps: config.MAX_STEPS,
+    maxTokens: config.MAX_TOKENS_BUDGET,
+    log: console.error
   });
 
-  console.log(`Executando ferramenta: ${name}`);
+  console.log(result.answer);
 
-  if (!tool) return `ERROR: Ferramenta '${name}' não encontrada`;
-
-  return tool!.execute(args);
+  // Verificar essas informações para melhorias de uso de tokens e resposta
+  console.error({
+    stopReason: result.stopReason,
+    steps: result.steps,
+    tokensUsed: result.tokensUsed
+  });
 }
 
-console.log(await run('get-order', { order_id: 1 }));
-console.log(await run("listar_pedidos_atrasados", {}));
+function closeConnection() {
+  return pool.end();
+}
 
-await pool.end();
+main().catch(console.error).finally(closeConnection);
